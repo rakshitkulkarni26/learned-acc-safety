@@ -38,3 +38,9 @@ The trained ensemble, the windows (3 s input, 0.5 s delay), the IDM parameters a
 ## Results
 
 To be filled in after the run.
+
+## Reference
+
+The highD terms of use require citing the dataset in any work that uses it:
+
+R. Krajewski, J. Bock, L. Kloeker and L. Eckstein, "The highD Dataset: A Drone Dataset of Naturalistic Vehicle Trajectories on German Highways for Validation of Highly Automated Driving Systems," *2018 21st International Conference on Intelligent Transportation Systems (ITSC)*, pp. 2118–2125, 2018.

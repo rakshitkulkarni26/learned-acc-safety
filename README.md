@@ -29,11 +29,11 @@ NGSIM / highD ─► data pipeline ─► learned policy (GRU deep ensemble) ─
 | Phase | Content | Status |
 |---|---|---|
 | 0 | Repo, CI, deterministic simulator, IDM baseline, KPIs, experiment protocol | ✅ |
-| 1 | NGSIM pipeline: recording detection, smoothing, event extraction, leakage-safe splits — **11,982 events, 163 vehicle-hours** | ✅ |
-| 2 | Learned policy: GRU deep ensemble — **30 % lower acceleration RMSE than calibrated IDM**; closed-loop replay on 4,037 test events | ✅ |
-| 3 | Uncertainty vs TTC/headway monitors at equal alarm budget; monitor-triggered fallback — **hybrid removes all 30 collisions** | ✅ |
-| 4 | Plausibility-constrained scenario search (plausibility measured on real NGSIM braking manoeuvres), OpenSCENARIO 1.3 export + esmini replay | 🔧 code ready, final run pending |
-| 5 | Bayesian optimisation vs grid / Monte Carlo (RQ4), highD cross-dataset test, technical report | 🔧 code ready, final runs pending |
+| 1 | NGSIM pipeline: recording detection, smoothing, event extraction, leakage-safe splits — **13,411 events, 177 vehicle-hours** | ✅ |
+| 2 | Learned policy: GRU deep ensemble — **32 % lower acceleration RMSE than calibrated IDM**; closed-loop replay on 4,537 test events | ✅ |
+| 3 | Uncertainty vs TTC/headway monitors at equal alarm budget; monitor-triggered fallback — **hybrid removes all 38 collisions** | ✅ |
+| 4 | Plausibility-constrained scenario search (plausibility measured on 44k real braking manoeuvres), OpenSCENARIO 1.3 export — **all exported failures reproduced in esmini (gap within 5 cm)** | ✅ |
+| 5 | Bayesian optimisation vs grid / Monte Carlo (RQ4) — **5.6× more distinct failures than Monte Carlo** ✅; highD cross-dataset test ⏳ (data download pending); technical report ⏳ | 🔧 |
 
 ## Quickstart (no dataset needed)
 
@@ -68,7 +68,7 @@ lacc policy train           # 5-member GRU ensemble, compared with calibrated ID
 lacc policy replay          # closed loop: the model drives behind recorded leaders
 ```
 
-Results (test split, 4,037 events, 62 h): the GRU ensemble is the most human-like controller (spacing RMSE 4.3 m vs 5.0 m for spacing-calibrated IDM) but collides in 30 events (0.7 %), while spacing-calibrated IDM has none. Details: [`docs/POLICY.md`](docs/POLICY.md).
+Results (test split, 4,537 events, 63 h): the GRU ensemble is the most human-like controller (spacing RMSE 4.2 m vs 4.9 m for spacing-calibrated IDM) but collides in 38 events (0.8 %, mostly slow stop-and-go contact), while spacing-calibrated IDM has none. Details: [`docs/POLICY.md`](docs/POLICY.md).
 
 ## Failure warnings and fallback (Phase 3)
 
@@ -80,13 +80,12 @@ Results on the test split (thresholds set on validation, alarm budget 2 % of nor
 
 | | Collisions | Events with violation | Spacing RMSE vs human |
 |---|---|---|---|
-| Rule-based fallback (IDM) only | 0 | 6 | 4.96 m |
-| Learned policy (GRU ensemble) only | 30 | 125 | 4.32 m |
-| GRU + TTC/headway monitor → fallback | **0** | **8** | 4.61 m |
-| GRU + uncertainty monitor → fallback | 9 | 67 | 4.48 m |
+| Rule-based fallback (IDM) only | 0 | 9 | 4.86 m |
+| Learned policy (GRU ensemble) only | 38 | 208 | 4.16 m |
+| GRU + TTC/headway monitor → fallback | **0** | **14** | 4.44 m |
+| GRU + uncertainty monitor → fallback | 25 | 191 | 4.22 m |
 
-Ensemble disagreement does rise before failures (AUROC 0.72) but is clearly weaker than a TTC/headway monitor (0.88) on in-distribution traffic, and it caught only 1 of 136 failures that the kinematic monitor missed. Whether it helps more on unfamiliar scenarios is the next question. Method and full results: [`docs/SAFETY.md`](docs/SAFETY.md).
-
+Ensemble disagreement does rise before failures (AUROC 0.65) but is clearly weaker than a TTC/headway monitor (0.85) on in-distribution traffic, and it caught none of the 15 failures (of 228) that the kinematic monitor missed. Its alarm threshold also does not transfer between driver groups: set to alarm 2 % of the time on validation drivers, it alarmed only 0.3 % of the time on test drivers. Method and full results: [`docs/SAFETY.md`](docs/SAFETY.md).
 
 ## Scenario search (Phases 4–5)
 
@@ -98,7 +97,17 @@ lacc scenarios export       # worst failures -> OpenSCENARIO + OpenDRIVE
 lacc scenarios esmini --esmini-bin path/to/esmini/bin   # re-run them in esmini
 ```
 
-Every searched scenario must be at least as typical as 99 % of real lead braking manoeuvres measured in NGSIM. Method: [`docs/SCENARIOS.md`](docs/SCENARIOS.md).
+Every searched scenario must be at least as typical as 99 % of 44,119 real lead braking manoeuvres measured in NGSIM, and must not start in a violation.
+
+Distinct plausible failures found in 500 simulations (mean of 5 runs):
+
+| Controller | Grid | Monte Carlo (naturalistic) | Monte Carlo (uniform) | Bayesian optimisation |
+|---|---|---|---|---|
+| GRU ensemble | 12 | 5.0 | 15.4 | **86.0** |
+| GRU + TTC/headway monitor → fallback | 0 | 0 | 0.2 | 5.0 near-misses, **0 collisions** |
+| Fallback IDM | 0 | 0 | 0 | 0 |
+
+Bayesian optimisation finds 5.6× more distinct failures than uniform Monte Carlo; sampling like real traffic finds the fewest. Searched failures include motorway-speed collisions that the NGSIM replay never showed. On searched failures, uncertainty warned 40 % of the time (vs 9 % on replay) and it is clearly higher in implausible scenarios, so it detects unfamiliar situations, but TTC/headway still warned before 99 %. The five most realistic collisions are exported as OpenSCENARIO 1.3 and reproduce in esmini to within 5 cm. Method and results: [`docs/SCENARIOS.md`](docs/SCENARIOS.md).
 
 ## Cross-dataset test on highD
 

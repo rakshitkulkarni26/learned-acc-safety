@@ -53,13 +53,13 @@ NGSIM is a free US government dataset: cameras filmed highways US-101 and I-80 a
 
 `tests/_ngsim_synth.py` builds fake data in NGSIM's exact format with deliberate traps (reused IDs, back-to-back recordings, duplicates, a lane change, an off-ramp car). Because the true answers are known, the tests check every step. `docs/DATA.md` documents every choice and its limits.
 
-### Results on the real data (21 Oct 2026)
+### Results on the real data (final run, 2 Dec 2026)
 
 - 9.37 M rows read; 704,000 duplicates removed (7.5 %)
 - 3 recordings per highway detected, as expected
-- **11,982 car-following events, 162.6 vehicle-hours**
-- Train / val / test: 6,778 / 1,167 / 4,037 events; test = `i-80_r3`, `us-101_r3`
-- Median gap 12.1 m, median speed 27 km/h, median time headway 1.8 s
+- **13,411 car-following events, 177.3 vehicle-hours** (the first run on 21 Oct had 11,982; I-80 lane 6 had been left out by mistake)
+- Train / val / test: 7,582 / 1,292 / 4,537 events; test = `i-80_r3`, `us-101_r3`
+- Median gap 11.9 m, median speed 26 km/h, median time headway 1.8 s
 
 ### What the data taught us
 

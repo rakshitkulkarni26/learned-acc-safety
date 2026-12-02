@@ -77,22 +77,25 @@ Following `docs/EXPERIMENT_PROTOCOL.md`:
 | `reports/data_ngsim/data_report.json` | Counts per step, recordings found, split sizes, signal quantiles |
 | `reports/data_ngsim/data_report.png` | Distributions, raw vs smoothed acceleration, hours per split |
 
-## Results of the first real run (21 Oct 2026)
+## Results (re-run 2 Dec 2026, with I-80 lane 6 included)
 
 | Quantity | Value |
 |---|---|
 | Rows read (US-101 + I-80) | 9,369,320 |
 | Duplicates removed | 704,000 (7.5 %) |
 | Recordings | 3 per site, 15.9–19.5 min, 1,790–2,169 vehicles each |
-| Candidate runs / too short / implausible | 20,994 / 8,151 / 861 |
-| Events kept | 11,982 (162.6 vehicle-hours) |
-| Train / val / test | 6,778 / 1,167 / 4,037 events (85.6 / 15.0 / 62.0 h) |
-| Median gap / speed / time headway | 12.1 m / 27 km/h / 1.8 s |
+| Candidate runs / too short / implausible | 24,157 / 9,618 / 1,128 |
+| Events kept | **13,411 (177.3 vehicle-hours)** |
+| Train / val / test | 7,582 / 1,292 / 4,537 events (93.6 / 16.2 / 67.5 h) |
+| Median gap / speed / time headway | 11.9 m / 26 km/h / 1.8 s |
 | RMS jerk, NGSIM `v_Acc` vs smoothed | 10.2 vs 1.6 m/s³ |
+| Artefact share of event samples | 3.5 % |
+
+The first run (21 Oct) had excluded I-80 lane 6 by mistake and produced 11,982 events; see the protocol change log (6 Nov).
 
 ## Known limitations
 
-- **Constant-speed artefacts in the published data.** 29 % of raw samples have `v_Acc` exactly 0 and 36 % have exactly linear positions (second difference < 1 mm), often at speeds that are multiples of 5 ft/s. NGSIM's own speed column shows the same pattern, so it originates in the data, not in this pipeline. Measured strictly (raw position exactly linear over the full 2 s window while the ego moves faster than 0.5 m/s), only **3.4 % of event samples** are affected; most exact zeros are short or at standstill. These samples carry the column `artefact = True` and are excluded as training targets in Phase 2 (`exclude_artefacts` in `configs/policy_gru.yaml`).
+- **Constant-speed artefacts in the published data.** 29 % of raw samples have `v_Acc` exactly 0 and 36 % have exactly linear positions (second difference < 1 mm), often at speeds that are multiples of 5 ft/s. NGSIM's own speed column shows the same pattern, so it originates in the data, not in this pipeline. Measured strictly (raw position exactly linear over the full 2 s window while the ego moves faster than 0.5 m/s), only **3.5 % of event samples** are affected; most exact zeros are short or at standstill. These samples carry the column `artefact = True` and are excluded as training targets in Phase 2 (`exclude_artefacts` in `configs/policy_gru.yaml`).
 - **Mostly congested traffic** (median 27 km/h, frequent standstill), below typical ACC operating speeds.
 
 - NGSIM contains tracking errors that smoothing cannot fully remove; the plausibility filters catch only the gross ones.
