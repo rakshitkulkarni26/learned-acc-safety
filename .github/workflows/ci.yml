@@ -23,7 +23,7 @@ jobs:
       - name: Install
         run: |
           pip install torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -e ".[dev,ml]"
+          pip install -e ".[dev,ml,scenarios]"
 
       - name: Lint
         run: |

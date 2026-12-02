@@ -6,6 +6,7 @@ import argparse
 import json
 from pathlib import Path
 
+import numpy as np
 import yaml
 
 from .controllers import IDM
@@ -95,6 +96,35 @@ def main(argv: list[str] | None = None) -> None:
     rp = pol_sub.add_parser("replay", help="closed-loop replay of test events (Phase 2b)")
     rp.add_argument("--config", type=Path, default=Path("configs/policy_gru.yaml"))
     rp.add_argument("--max-events", type=int, help="replay a random subset for a quick test")
+
+    hd = sub.add_parser("highd", help="cross-dataset evaluation on highD")
+    hd_sub = hd.add_subparsers(dest="highd_cmd", required=True)
+    for name, text in (
+        ("prepare", "highD recordings -> car-following events"),
+        ("evaluate", "NGSIM-trained policy and monitors on highD"),
+    ):
+        sp = hd_sub.add_parser(name, help=text)
+        sp.add_argument("--config", type=Path, default=Path("configs/highd.yaml"))
+
+    sc = sub.add_parser("scenarios", help="plausible scenario search + OpenSCENARIO (Phases 4-5)")
+    sc_sub = sc.add_subparsers(dest="scenarios_cmd", required=True)
+    for name, text in (
+        ("fit", "measure real lead braking manoeuvres and fit the plausibility model"),
+        ("search", "compare grid / Monte Carlo / Bayesian optimisation for finding failures"),
+        ("export", "write the worst failures as OpenSCENARIO files"),
+        ("esmini", "re-run the exported OpenSCENARIO files in esmini and compare"),
+    ):
+        sp = sc_sub.add_parser(name, help=text)
+        sp.add_argument("--config", type=Path, default=Path("configs/scenarios.yaml"))
+        if name == "search":
+            sp.add_argument("--quick", action="store_true", help="small budget, 1 seed (test run)")
+        if name == "esmini":
+            sp.add_argument(
+                "--esmini-bin",
+                type=Path,
+                required=True,
+                help="esmini bin folder containing esmini(.exe) and dat2csv(.exe)",
+            )
 
     saf = sub.add_parser("safety", help="failure warnings and fallback (Phase 3)")
     saf_sub = saf.add_subparsers(dest="safety_cmd", required=True)
@@ -211,6 +241,48 @@ def main(argv: list[str] | None = None) -> None:
         rd = cfg["replay"]["report_dir"] + (f"_subset{args.max_events}" if args.max_events else "")
         print(f"\nReport: {rd}/replay_report.png")
 
+    elif args.cmd == "highd":
+        import yaml
+
+        cfg = yaml.safe_load(args.config.read_text())
+        if args.highd_cmd == "prepare":
+            from .data.highd import prepare as prepare_highd
+
+            print(f"Reading highD from {cfg['raw_dir']} ...")
+            r = prepare_highd(cfg)
+            print(
+                f"\nRecordings: {r['recordings']}   events: {r['events']:,}"
+                f"   ({r['event_hours']} h)"
+            )
+            print(f"Ego speed p1/p50/p99 [m/s]: {r['v_ego_mps_p1_p50_p99']}")
+            print(f"Gap p1/p50/p99 [m]:          {r['gap_m_p1_p50_p99']}")
+            print(f"Saved {cfg['events']}")
+        else:
+            from .crossdata import run as run_highd
+
+            out = run_highd(cfg)
+            o = out["open_loop"]
+            print("\nOpen loop on highD (RMSE acceleration, m/s^2)")
+            print(
+                f"  predict 0 {o['rmse_zero']:.3f}   IDM {o['rmse_idm_accel_calibrated']:.3f}"
+                f"   GRU ensemble {o['rmse_gru_ensemble']:.3f}"
+            )
+            print(
+                f"  ensemble disagreement: mean {o['mean_epistemic_std']:.3f} m/s^2 "
+                f"(NGSIM {o['ngsim_val_mean_epistemic_std']:.3f}); above NGSIM p95: "
+                f"{o['share_above_ngsim_p95'] * 100:.1f} %, above p99: "
+                f"{o['share_above_ngsim_p99'] * 100:.1f} %"
+            )
+            _print_safety(out)
+            print(
+                "  human (recorded): "
+                f"{out['closed_loop']['human']['events_with_violation']} events with violation"
+            )
+            print(f"\nReport: {cfg['report_dir']}/highd_report.png")
+
+    elif args.cmd == "scenarios":
+        _scenarios(args)
+
     elif args.cmd == "safety" and args.safety_cmd == "evaluate":
         from .learn.train import load_config
         from .safety.run import run as run_safety
@@ -220,6 +292,82 @@ def main(argv: list[str] | None = None) -> None:
         _print_safety(out)
         rd = cfg["safety"]["report_dir"] + (f"_subset{args.max_events}" if args.max_events else "")
         print(f"\nReport: {rd}/safety_report.png")
+
+
+def _scenarios(args) -> None:
+    from .search import run as srun
+
+    cfg = srun.load_config(args.config)
+    rd = cfg["report_dir"]
+    if args.scenarios_cmd == "fit":
+        r = srun.fit(cfg)
+        print(
+            f"\nReal lead braking manoeuvres: {r['manoeuvres']:,} "
+            f"({r['full_stop_share'] * 100:.1f} % to a full stop)"
+        )
+        print("Parameter p1 / p50 / p99:")
+        for k, v in r["parameter_quantiles_p1_p50_p99"].items():
+            print(f"  {k:<6} {v[0]:8.2f} {v[1]:8.2f} {v[2]:8.2f}")
+        print(
+            f"Real manoeuvres inside the search box: "
+            f"{r['share_of_real_manoeuvres_inside_box'] * 100:.1f} %"
+        )
+        print(
+            f"Search box that is plausible:          "
+            f"{r['share_of_search_box_plausible'] * 100:.1f} %"
+        )
+        print(f"\nReport: {rd}/plausibility.json and plausibility.png")
+    elif args.scenarios_cmd == "search":
+        if args.quick:
+            cfg["search"].update(budget=100, seeds=1, ood_samples=200)
+            cfg["report_dir"] = rd = rd + "_quick"
+        out = srun.search(cfg)
+        print("\nRQ4  Plausible failures found per run (mean ± sd over seeds)")
+        print(
+            "     controller      method            simulations  failures   distinct   "
+            "collisions  1st failure at (median)"
+        )
+        for c, ms in out["results"].items():
+            for m, r in ms.items():
+                sims = int(np.mean([x["simulations"] for x in r["runs"]]))
+                first = r["first_failure_at_median"]
+                print(
+                    f"     {c:<15} {m:<17} {sims:>6}    {r['failures']['mean']:6.1f}   "
+                    f"{r['distinct_failures']['mean']:5.1f} ± {r['distinct_failures']['sd']:4.1f}"
+                    f"   {r['collisions']['mean']:6.1f}     "
+                    f"{'-' if first is None else f'{first:.0f}'} ({r['runs_with_failure']} runs)"
+                )
+        g = out["results"].get("gru", {})
+        shares = [(m, r["runs"]) for m, r in g.items()]
+        u = [x.get("warned_uncertainty_share") for _, rs in shares for x in rs]
+        k = [x.get("warned_kinematic_share") for _, rs in shares for x in rs]
+        u, k = [x for x in u if x is not None], [x for x in k if x is not None]
+        if u:
+            print(
+                f"\n     GRU failures warned within 3 s (mean over runs): uncertainty "
+                f"{np.mean(u) * 100:.0f} %, kinematic {np.mean(k) * 100:.0f} %"
+            )
+        o = out["ood_check"]
+        print(
+            f"     Uncertainty out of distribution: median scenario-mean percentile "
+            f"{o['median_mean_uncertainty_pct_plausible']:.3f} (plausible) vs "
+            f"{o['median_mean_uncertainty_pct_implausible']:.3f} (implausible)"
+        )
+        print(f"\nReport: {rd}/search_report.png, search_metrics.json, failures.csv")
+    elif args.scenarios_cmd == "export":
+        from .search.export import export
+
+        worst = srun.worst_failures(cfg, cfg["export"]["controller"], cfg["export"]["top_k"])
+        if worst.empty:
+            print("No failures found for this controller; nothing to export.")
+            return
+        export(cfg, srun.make_context(cfg), worst)
+        print(f"\nOpenSCENARIO files: {cfg['export']['out_dir']}")
+    elif args.scenarios_cmd == "esmini":
+        from .search.export import check_esmini
+
+        check_esmini(cfg, args.esmini_bin)
+        print(f"\nResults: {cfg['export']['out_dir']}/esmini_check.json")
 
 
 def _print_safety(out: dict) -> None:
@@ -259,6 +407,8 @@ def _print_safety(out: dict) -> None:
         "  interventions/h  fallback time"
     )
     for name, r in out["closed_loop"].items():
+        if "collisions" not in r:  # e.g. the recorded-human reference row
+            continue
         extra = (
             f"   {r['interventions_per_hour']:8.1f}       {r['fallback_time_share'] * 100:5.1f} %"
             if "interventions_per_hour" in r

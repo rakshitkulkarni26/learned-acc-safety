@@ -50,7 +50,7 @@ The 2 s acceleration window trades responsiveness for noise suppression: brief a
 
 An event is a maximal run of consecutive frames where:
 
-- the ego is a car (`v_Class = 2`) in a main lane (lanes 1–5; ramps and auxiliary lanes excluded),
+- the ego is a car (`v_Class = 2`) in a main lane (US-101: lanes 1–5; I-80: lanes 1–6; ramps and auxiliary lanes excluded),
 - the ego keeps the same lane and the same `Preceding` vehicle,
 - both vehicles have valid smoothed kinematics,
 - it lasts at least **15 s**.

@@ -1,0 +1,42 @@
+# Phases 4-5: plausibility-constrained scenario search (docs/SCENARIOS.md).
+policy_config: configs/policy_gru.yaml   # trained ensemble, fallback IDM, monitor thresholds
+manoeuvres: data/processed/ngsim/manoeuvres.parquet
+report_dir: reports/scenarios
+
+fit:                         # plausibility model from real lead braking manoeuvres
+  split: train               # training events only
+  brake_threshold_mps2: 0.5  # lead acceleration below -0.5 m/s^2 ...
+  min_brake_s: 0.5           # ... for at least 0.5 s is one braking manoeuvre
+  max_reference: 5000        # manoeuvres in the KDE (and in the held-out threshold sample)
+  plausibility_percentile: 1.0   # plausible = log-density >= p1 of held-out real manoeuvres
+  seed: 0
+
+scenario:                    # logical scenario: lead brakes, maybe stops, drives off
+  duration_s: 30.0           # controlled time after the lead starts braking
+  stop_hold_s: 2.0           # standstill time if the lead brakes to a stop
+  reaccel_mps2: 1.0          # lead re-acceleration back to v0
+  bounds:                    # search box (physical units)
+    v0: [1.5, 25.0]          # m/s, lead speed when braking starts
+    thw0: [0.3, 6.0]         # s, ego time headway at that moment
+    dv0: [-4.0, 4.0]         # m/s, ego minus lead speed (+ = closing)
+    decel: [0.3, 4.0]        # m/s^2, lead braking rate
+    drop: [0.02, 1.0]        # share of speed lost (1 = full stop)
+
+search:
+  controllers: [gru, gru+kinematic, idm]
+  methods: [grid, mc_uniform, mc_naturalistic, bo]
+  budget: 500                # simulations per run
+  seeds: 5                   # repeated runs per method (grid: random order of grid points)
+  grid_levels: 5             # 5^5 = 3125 grid points before the plausibility filter
+  distinct_radius: 0.2       # failures closer than this (unit cube) count as one (> BO diversity)
+  bo:
+    init: 50                 # random plausible scenarios before the first GP fit
+    batch: 25                # scenarios per BO iteration (simulated together)
+    candidates: 4000         # plausible candidates scored by the acquisition each iteration
+    diversity: 0.1           # min distance of a new pick to failures already found
+  ood_samples: 1000          # uniform scenarios ignoring plausibility (uncertainty check)
+
+export:
+  controller: gru            # export the worst failures of this controller
+  top_k: 5
+  out_dir: reports/scenarios/openscenario

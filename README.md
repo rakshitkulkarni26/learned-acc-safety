@@ -32,8 +32,8 @@ NGSIM / highD ─► data pipeline ─► learned policy (GRU deep ensemble) ─
 | 1 | NGSIM pipeline: recording detection, smoothing, event extraction, leakage-safe splits — **11,982 events, 163 vehicle-hours** | ✅ |
 | 2 | Learned policy: GRU deep ensemble — **30 % lower acceleration RMSE than calibrated IDM**; closed-loop replay on 4,037 test events | ✅ |
 | 3 | Uncertainty vs TTC/headway monitors at equal alarm budget; monitor-triggered fallback — **hybrid removes all 30 collisions** | ✅ |
-| 4 | Plausibility-constrained scenario search, OpenSCENARIO + esmini replay | ⏳ |
-| 5 | Bayesian optimisation, highD cross-dataset, technical report | ⏳ |
+| 4 | Plausibility-constrained scenario search (plausibility measured on real NGSIM braking manoeuvres), OpenSCENARIO 1.3 export + esmini replay | 🔧 code ready, final run pending |
+| 5 | Bayesian optimisation vs grid / Monte Carlo (RQ4), highD cross-dataset test, technical report | 🔧 code ready, final runs pending |
 
 ## Quickstart (no dataset needed)
 
@@ -88,13 +88,36 @@ Results on the test split (thresholds set on validation, alarm budget 2 % of nor
 Ensemble disagreement does rise before failures (AUROC 0.72) but is clearly weaker than a TTC/headway monitor (0.88) on in-distribution traffic, and it caught only 1 of 136 failures that the kinematic monitor missed. Whether it helps more on unfamiliar scenarios is the next question. Method and full results: [`docs/SAFETY.md`](docs/SAFETY.md).
 
 
+## Scenario search (Phases 4–5)
+
+```bash
+pip install -e ".[dev,ml,scenarios]"   # adds scikit-learn and scenariogeneration
+lacc scenarios fit          # real lead braking manoeuvres -> plausibility model
+lacc scenarios search       # grid vs Monte Carlo vs Bayesian optimisation (RQ4)
+lacc scenarios export       # worst failures -> OpenSCENARIO + OpenDRIVE
+lacc scenarios esmini --esmini-bin path/to/esmini/bin   # re-run them in esmini
+```
+
+Every searched scenario must be at least as typical as 99 % of real lead braking manoeuvres measured in NGSIM. Method: [`docs/SCENARIOS.md`](docs/SCENARIOS.md).
+
+## Cross-dataset test on highD
+
+```bash
+lacc highd prepare          # highD (German motorways, licence required) -> car-following events
+lacc highd evaluate         # NGSIM-trained policy and monitors on unseen traffic
+```
+
+Method: [`docs/HIGHD.md`](docs/HIGHD.md). The highD data itself is never committed.
+
 ## Repository layout
 
 ```
 src/lacc/        simulator, controllers, scenarios, metrics, CLI
-src/lacc/data/   NGSIM download, cleaning, smoothing, event extraction, splits
+src/lacc/data/   NGSIM and highD loading, cleaning, smoothing, event extraction, splits
 src/lacc/learn/  training windows, GRU ensemble, IDM baselines, training, closed-loop replay
 src/lacc/safety/ failure labels, monitors, AUROC/AUPRC, monitor-triggered fallback
+src/lacc/search/ logical scenario, plausibility model, grid/MC/BO search, OpenSCENARIO export
+src/lacc/crossdata.py  cross-dataset evaluation on highD
 tests/           unit tests, safety invariants, scenario regression, synthetic-data pipeline tests
 configs/         versioned scenario / controller / vehicle / data parameters
 docs/            experiment protocol (pre-registered definitions), data processing

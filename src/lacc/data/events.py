@@ -24,7 +24,7 @@ def extract_events(
     dt: float = 0.1,
     min_duration_s: float = 15.0,
     ego_classes: tuple[int, ...] = (2,),
-    lanes: tuple[int, ...] = (1, 2, 3, 4, 5),
+    lanes: tuple[int, ...] | dict[str, list[int]] = (1, 2, 3, 4, 5),
     max_abs_accel: float = 8.0,
     min_gap_m: float = 0.5,
 ) -> tuple[pd.DataFrame, dict]:
@@ -47,8 +47,16 @@ def extract_events(
         }
     )
 
+    # main lanes may differ per site, e.g. {"us-101": [1..5], "i-80": [1..6]}
+    if isinstance(lanes, dict):
+        loc = df["location"].astype(str)
+        in_lane = np.zeros(len(df), dtype=bool)
+        for site, ids in lanes.items():
+            in_lane |= ((loc == site) & df["lane"].isin(ids)).to_numpy()
+    else:
+        in_lane = df["lane"].isin(lanes).to_numpy()
     ego = df[
-        df["v_class"].isin(ego_classes) & df["lane"].isin(lanes) & (df["preceding"] > 0)
+        df["v_class"].isin(ego_classes).to_numpy() & in_lane & (df["preceding"] > 0).to_numpy()
     ].rename(columns={"vehicle_id": "ego_id", "preceding": "leader_id", "v": "v_ego", "a": "a_ego"})
     ego = ego[
         [

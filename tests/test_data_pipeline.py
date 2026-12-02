@@ -137,3 +137,13 @@ def test_events_have_artefact_column(result):
     events, report, _ = result
     assert "artefact" in events.columns
     assert report["events"]["artefact_share"] == 0.0  # synthetic data is noisy everywhere
+
+
+def test_lane_filter_per_site(raw):
+    cfg = dict(CONFIG)
+    cfg["lanes"] = {"us-101": [1, 2, 3, 4, 5], "i-80": [1, 2, 3, 4, 5, 6]}
+    events, _, _ = prepare_from_frame(raw, cfg)
+    # vehicle 4 drives in lane 6: excluded on US-101 (auxiliary lane), but it has no leader anyway,
+    # so the event count is unchanged; the per-site filter must not drop the regular events
+    assert set(events["location"].astype(str)) == {"us-101", "i-80"}
+    assert events["event_id"].nunique() == 6

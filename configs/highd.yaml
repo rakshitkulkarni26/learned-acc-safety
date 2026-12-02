@@ -1,0 +1,15 @@
+# highD cross-dataset evaluation (docs/HIGHD.md). The policy is trained on NGSIM only.
+raw_dir: data/raw/highD                 # unzip the highD download here (never committed)
+events: data/processed/highd/events.parquet
+report_dir: reports/highd
+dt: 0.1                                 # resampled from highD's 25 Hz to the policy's 10 Hz
+min_duration_s: 10.0                    # highD road sections are ~420 m: cars are visible only ~10-20 s
+ego_classes: [Car]
+max_abs_accel: 8.0
+min_gap_m: 0.5
+
+evaluate:
+  policy_config: configs/policy_gru.yaml   # trained ensemble, windows, NGSIM thresholds and IDM params
+  max_events: 4000                         # random sample of highD events (similar to the NGSIM test size)
+  seed: 0
+  v0_unlimited_mps: 36.1                   # IDM desired speed where no speed limit applies (130 km/h)

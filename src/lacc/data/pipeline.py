@@ -17,6 +17,12 @@ from .splits import assign_splits, choose_test_recordings
 EXPECTED_RECORDINGS_PER_LOCATION = 3  # NGSIM US-101 and I-80 each have three 15-min periods
 
 
+def _lanes(lanes):
+    return (
+        {k.lower(): list(v) for k, v in lanes.items()} if isinstance(lanes, dict) else tuple(lanes)
+    )
+
+
 def load_config(path: Path) -> dict:
     return yaml.safe_load(Path(path).read_text())
 
@@ -38,7 +44,7 @@ def prepare_from_frame(raw: pd.DataFrame, cfg: dict) -> tuple[pd.DataFrame, dict
         smooth,
         dt=dt,
         ego_classes=tuple(cfg.get("ego_classes", [2])),
-        lanes=tuple(cfg.get("lanes", [1, 2, 3, 4, 5])),
+        lanes=_lanes(cfg.get("lanes", [1, 2, 3, 4, 5])),
         **ev_cfg,
     )
     report["events"] = s
